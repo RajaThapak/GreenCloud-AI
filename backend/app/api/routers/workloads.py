@@ -121,7 +121,7 @@ def approve(workload_id: int, db: Session = Depends(get_db), user: User = Depend
     db.add(run)
     db.flush()
     workload.run_id, workload.status = run.id, "Scheduled"
-    make_manager(db, get_cloud()).start(run.id)
+    make_manager(db, get_cloud(db, user.org_id)).start(run.id)
     audit(db, user, "workload.approve", workload.id, {"region": best["region"], "purchase": best["purchase"]})
     db.commit()
     return detail(db, workload)
@@ -134,7 +134,7 @@ def cancel(workload_id: int, db: Session = Depends(get_db), user: User = Depends
     if workload.status == "Cancelled" or (run and run.status in S.TERMINAL):
         raise ApiError(409, "This workload has already finished or been cancelled.", "not_editable")
     if run:
-        make_manager(db, get_cloud()).cancel(run.id)
+        make_manager(db, get_cloud(db, user.org_id)).cancel(run.id)
     else:
         workload.status = "Cancelled"
     audit(db, user, "workload.cancel", workload.id)

@@ -6,11 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...collectors.config import REGIONS
+from ...config import settings
 from ...execution import states as S
+from ...execution.aws_provider import AwsConfig, AwsConnectionError, check_connection
+from ...execution.monitor import monitor_all
 from ...models.core import AuditLog, User, Workload
 from ...models.execution import ExecutionRun
 from ..audit import audit
-from ..deps import get_cloud, get_db, make_manager
+from ..deps import fake_cloud, get_cloud, get_db, make_manager
 from ..errors import ApiError
 from ..helpers import detail, org_settings
 from ..schemas_v2 import AdvanceIn, AuditOut, AwsVerifyIn, CreateUserIn, SettingsIn, SettingsOut, UserOut, WorkloadDetail
@@ -56,6 +59,22 @@ def verify_aws(body: AwsVerifyIn, db: Session = Depends(get_db), admin: User = D
     if not ARN.match(role_arn):
         raise ApiError(422, "Enter a valid role ARN.", "bad_arn")
     value = org_settings(db, admin.org_id)
+    if settings.cloud_provider == "aws":
+        try:
+            check_connection(AwsConfig(
+                bucket=settings.aws_bucket,
+                instance_profile=settings.aws_instance_profile,
+                bucket_region=settings.aws_bucket_region,
+                role_arn=role_arn,
+                external_id=value.aws_external_id,
+                access_key_id=settings.aws_access_key_id,
+                secret_access_key=settings.aws_secret_access_key,
+                session_token=settings.aws_session_token,
+                profile=settings.aws_profile,
+                gpu_ami_ssm_param=settings.aws_gpu_ami_ssm_param,
+            ))
+        except AwsConnectionError as error:
+            raise ApiError(422, str(error), "aws_unreachable") from error
     value.aws_role_arn, value.aws_connected = role_arn, True
     audit(db, admin, "aws.connect", role_arn)
     db.commit()
@@ -95,7 +114,7 @@ def audit_log(limit: int = 50, db: Session = Depends(get_db), admin: User = Depe
 
 @router.post("/dev/advance")
 def dev_advance(body: AdvanceIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    cloud = get_cloud()
+    cloud = fake_cloud()
     manager = make_manager(db, cloud)
     ids = list(db.scalars(
         select(ExecutionRun.id).join(Workload, Workload.run_id == ExecutionRun.id)
@@ -117,7 +136,7 @@ def dev_interrupt(workload_id: int, db: Session = Depends(get_db), admin: User =
     workload = db.get(Workload, workload_id)
     if workload is None or workload.org_id != admin.org_id or not workload.run_id:
         raise ApiError(404, "No running workload with that id.", "not_found")
-    cloud = get_cloud()
+    cloud = fake_cloud()
     manager = make_manager(db, cloud)
     run = db.get(ExecutionRun, workload.run_id)
     attempt = manager._active(run)
@@ -128,3 +147,14 @@ def dev_interrupt(workload_id: int, db: Session = Depends(get_db), admin: User =
     manager.tick(workload.run_id)
     db.commit()
     return detail(db, workload)
+
+
+@router.post("/admin/monitor")
+def monitor_now(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    checked = monitor_all(
+        db,
+        lambda org_id: make_manager(db, get_cloud(db, org_id)),
+        org_id=admin.org_id,
+    )
+    db.commit()
+    return {"runs_checked": checked}

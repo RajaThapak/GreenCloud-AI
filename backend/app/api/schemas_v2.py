@@ -59,7 +59,7 @@ class RequirementsIn(Api):
 
 class WorkloadIn(Api):
     name: str = Field(min_length=1, max_length=200)
-    image: str = Field(min_length=1, max_length=300)
+    image: str = Field(min_length=1, max_length=300, pattern=r"^[A-Za-z0-9][A-Za-z0-9._\-/:@]*$")
     workload_type: WType = "ML training"
     duration_h: float = Field(gt=0, le=720)
     deadline: datetime

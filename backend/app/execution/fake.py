@@ -86,8 +86,13 @@ class FakeCloud(CloudProvider):
 
     def terminate(self, instance_id):
         i = self.instances.get(instance_id)
-        if i and i.state == "running":
+        if i and i.state in {"running", "stopped"}:
             i.state, i.ended_at = "terminated", self.now
+
+    def stop(self, instance_id):
+        i = self.instances.get(instance_id)
+        if i and i.state == "running":
+            i.state, i.ended_at = "stopped", self.now
 
     def notice(self, instance_id):
         i = self.instances.get(instance_id)

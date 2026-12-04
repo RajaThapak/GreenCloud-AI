@@ -13,6 +13,16 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 480
     cors_origins: str = "http://localhost:5173"
     cloud_provider: str = "fake"
+    aws_bucket: str = ""
+    aws_bucket_region: str = "us-east-1"
+    aws_instance_profile: str = ""
+    aws_role_arn: str = ""
+    aws_external_id: str = ""
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    aws_session_token: str = ""
+    aws_profile: str = ""
+    aws_gpu_ami_ssm_param: str = ""
     class Config:
         env_file = ".env"
 
@@ -28,6 +38,8 @@ class Settings(BaseSettings):
             )
         if self.auth_token_ttl_minutes <= 0:
             raise ValueError("AUTH_TOKEN_TTL_MINUTES must be greater than zero.")
+        if self.cloud_provider not in {"fake", "aws"}:
+            raise ValueError("CLOUD_PROVIDER must be either 'fake' or 'aws'.")
         return self
 
 settings = Settings()

@@ -5,8 +5,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api.errors import ApiError
-from .api.routers import admin, auth, insights, workloads
+from .api.routers import admin, auth, executions, insights, workloads
 from .config import settings
+from .execution.aws_provider import AwsConnectionError
 from .scheduler.models import NoEligibleInstance, NoFeasiblePlan, SchedulerError
 from .api.routes import api
 
@@ -37,6 +38,11 @@ async def scheduler_error(request: Request, error: SchedulerError):
     return JSONResponse(status_code=422, content=body)
 
 
+@app.exception_handler(AwsConnectionError)
+async def aws_error(request: Request, error: AwsConnectionError):
+    return JSONResponse(status_code=502, content={"detail": str(error), "code": "aws_error"})
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, error: RequestValidationError):
     fields = {}
@@ -52,5 +58,5 @@ def health():
     return {"status": "ok"}
 
 app.include_router(api)
-for router in (auth.router, workloads.router, insights.router, admin.router):
+for router in (auth.router, workloads.router, executions.router, insights.router, admin.router):
     app.include_router(router)

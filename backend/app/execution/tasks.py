@@ -1,34 +1,45 @@
-"""Celery tasks. Do NOT add them to beat_schedule until the AWS provider exists (chunk 8)."""
-from sqlalchemy import select
+"""Celery tasks for real AWS monitoring and orphan cleanup."""
+import logging
 
+from ..api.deps import get_cloud, make_manager
 from ..celery_app import celery
+from ..config import settings
 from ..db import SessionLocal
-from ..models.execution import ExecutionRun
-from .manager import RunManager
-from .placement import OptimizerPlacements
-from .provider import get_cloud
-from .states import ACTIVE
+from .monitor import monitor_all, reap_all
+
+log = logging.getLogger(__name__)
 
 
-def _manager(session):
-    return RunManager(session, get_cloud(), OptimizerPlacements(session))
+def _skip() -> bool:
+    if settings.cloud_provider != "aws":
+        log.info("Background monitoring is only used with CLOUD_PROVIDER=aws")
+        return True
+    return False
 
 
 @celery.task
 def start_run(run_id: int):
+    if _skip():
+        return
     with SessionLocal.begin() as s:
-        _manager(s).start(run_id)
+        from sqlalchemy import select
+        from ..models.execution import ExecutionRun
+        run = s.get(ExecutionRun, run_id)
+        if run:
+            make_manager(s, get_cloud(s, run.user_id)).start(run_id)
 
 
 @celery.task
 def monitor_runs():
+    if _skip():
+        return 0
     with SessionLocal.begin() as s:
-        mgr = _manager(s)
-        for rid in list(s.scalars(select(ExecutionRun.id).where(ExecutionRun.status.in_(ACTIVE)))):
-            mgr.tick(rid)
+        return monitor_all(s, lambda org_id: make_manager(s, get_cloud(s, org_id)))
 
 
 @celery.task
 def reap_orphans():
+    if _skip():
+        return 0
     with SessionLocal.begin() as s:
-        return _manager(s).reap()
+        return reap_all(s, lambda org_id: make_manager(s, get_cloud(s, org_id)))

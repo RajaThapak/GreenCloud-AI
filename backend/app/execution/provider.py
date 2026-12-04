@@ -35,6 +35,10 @@ class CloudProvider(ABC):
     def list_running(self) -> list[tuple[str, int, datetime]]:
         """(instance_id, run_id, launched_at) for every instance tagged as ours and still running."""
 
+    def stop(self, instance_id: str) -> None:
+        """Request a graceful stop for a managed instance when the provider supports it."""
+        raise NotImplementedError
+
 
 def get_cloud() -> CloudProvider:
-    raise NotImplementedError("The AWS provider is built in chunk 8. Use FakeCloud for now.")
+    raise NotImplementedError("Provider selection is configured through app.api.deps.get_cloud().")

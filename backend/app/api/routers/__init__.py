@@ -1,3 +1,3 @@
-from . import admin, auth, insights, workloads
+from . import admin, auth, executions, insights, workloads
 
-__all__ = ["admin", "auth", "insights", "workloads"]
+__all__ = ["admin", "auth", "executions", "insights", "workloads"]
