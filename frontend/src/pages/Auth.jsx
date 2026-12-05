@@ -97,7 +97,15 @@ export default function Auth({ mode = 'login', onAuthenticated }) {
         ? await api.register({ email: form.email, password: form.password, org_name: form.name || undefined })
         : await api.login({ email: form.email, password: form.password });
       onAuthenticated?.(response.user);
-      navigate('/dashboard', { replace: true });
+      const requestedPath = location.state?.from;
+      const destination = typeof requestedPath === 'string'
+        ? requestedPath
+        : requestedPath?.pathname
+          ? `${requestedPath.pathname}${requestedPath.search || ''}${requestedPath.hash || ''}`
+          : '';
+      navigate(destination.startsWith('/') && !destination.startsWith('//') ? destination : '/dashboard', {
+        replace: true,
+      });
     } catch (requestError) {
       setError(requestError.message || 'Unable to authenticate.');
     } finally {
@@ -225,7 +233,7 @@ export default function Auth({ mode = 'login', onAuthenticated }) {
 
             <p className="auth-switch">
               {isSignup ? 'Already have an account?' : 'New to GreenCloud AI?'}{' '}
-              <Link to={alternatePath} state={{ from: location.pathname }}>
+              <Link to={alternatePath} state={{ from: location.state?.from || location.pathname }}>
                 {isSignup ? 'Sign in' : 'Create an account'}
               </Link>
             </p>

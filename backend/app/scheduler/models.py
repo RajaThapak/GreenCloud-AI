@@ -47,6 +47,8 @@ class WorkloadSpec:
     min_gpus: int = 0
     allowed_regions: list[str] | None = None
     checkpointing: bool = True
+    preferred_region: str | None = None
+    max_execution_cost: float | None = None
 
 
 @dataclass

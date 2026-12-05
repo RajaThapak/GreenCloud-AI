@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..models.execution import ExecutionRun, RunAttempt
 from . import config as C
 from . import states as S
-from .datatypes import CapacityError, InstanceInfo, LaunchRequest
+from .datatypes import CapacityError, InstanceInfo, LaunchRequest, Placement
 from .provider import CloudProvider
 from .recovery import RecoveryInput, decide
 
@@ -35,13 +35,13 @@ class RunManager:
                               .order_by(RunAttempt.number.desc())).first()
 
     # ---------- public API ----------
-    def start(self, run_id: int):
+    def start(self, run_id: int, preferred_placement: Placement | None = None):
         run = self.s.get(ExecutionRun, run_id)
         if run.status != S.SCHEDULED:
             return run
         now = self.clock()
         run.started_at = run.last_heartbeat = now
-        if self._launch(run, "Spot", run.duration_h):
+        if self._launch(run, "Spot", run.duration_h, preferred_placement):
             run.status = S.RUNNING
         else:
             run.status, run.launch_failures = S.RECOVERING, run.launch_failures + 1
@@ -108,10 +108,22 @@ class RunManager:
         return killed
 
     # ---------- internals ----------
-    def _launch(self, run, pref: str, remaining_h: float) -> bool:
+    def _launch(
+        self,
+        run,
+        pref: str,
+        remaining_h: float,
+        preferred_placement: Placement | None = None,
+    ) -> bool:
         now = self.clock()
         n = len(self._attempts(run)) + 1
-        for p in self.placements(run, remaining_h, pref, now):
+        placements = self.placements(run, remaining_h, pref, now)
+        if preferred_placement is not None:
+            placements = [
+                preferred_placement,
+                *(placement for placement in placements if placement != preferred_placement),
+            ]
+        for p in placements:
             req = LaunchRequest(run.id, n, p.region, p.instance, p.purchase, run.progress, run.duration_h,
                                 run.checkpointing, run.image, token=f"run{run.id}-attempt{n}")
             try:

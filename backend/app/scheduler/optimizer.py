@@ -61,8 +61,14 @@ def optimize(spec: WorkloadSpec, market: MarketSnapshot, now: datetime, forecast
             earliest_finish=now + timedelta(hours=spec.duration_h))
 
     cands = built.candidates
+    if spec.max_execution_cost is not None:
+        cands = [candidate for candidate in cands if candidate.cost <= spec.max_execution_cost]
+        if not cands:
+            raise NoFeasiblePlan(
+                f"No plan meets the maximum acceptable cost of ${spec.max_execution_cost:.2f}."
+            )
     score_all(cands, spec.mode)
-    best, alts = pick(rank(cands))
+    best, alts = pick(rank(cands, spec.preferred_region))
 
     od_quote = market.on_demand.get((best.region, best.instance))
     on_demand_cost = od_quote.price * spec.duration_h if od_quote else None

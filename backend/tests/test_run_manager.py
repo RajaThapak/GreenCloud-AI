@@ -69,6 +69,33 @@ def test_job_without_interruptions_completes(env):
     assert run.actual_cost == pytest.approx(3.0)
 
 
+def test_selected_plan_option_is_tried_before_optimizer_placements(env):
+    run = make_run(env)
+    selected = Placement("ap-south-1", "c7i.large", "On-demand", 0.3, 0.4)
+
+    env.mgr.start(run.id, preferred_placement=selected)
+
+    attempt = attempts(env, run)[0]
+    assert (attempt.region, attempt.instance_type, attempt.purchase) == (
+        selected.region, selected.instance, selected.purchase,
+    )
+    assert attempt.price_per_h == selected.price_per_h
+    assert attempt.kg_per_h == selected.kg_per_h
+
+
+def test_failed_selected_plan_option_falls_back_to_optimizer_placements(env):
+    run = make_run(env)
+    selected = Placement("ap-south-1", "c7i.large", "On-demand", 0.3, 0.4)
+    env.cloud.fail_launch(selected.region, selected.instance, selected.purchase)
+
+    env.mgr.start(run.id, preferred_placement=selected)
+
+    attempt = attempts(env, run)[0]
+    assert (attempt.region, attempt.instance_type, attempt.purchase) == (
+        SPOT_A.region, SPOT_A.instance, SPOT_A.purchase,
+    )
+
+
 def test_one_interruption_resumes_from_checkpoint_and_costs_add_up(env):
     run = make_run(env)
     env.mgr.start(run.id)

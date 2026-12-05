@@ -7,6 +7,8 @@ from pydantic.alias_generators import to_camel
 CAMEL = False
 Mode = Literal["Cost", "Balanced", "Carbon"]
 WType = Literal["ML training", "Batch / ETL", "Rendering", "Simulation"]
+Priority = Literal["Low", "Normal", "High", "Critical"]
+InterruptionTolerance = Literal["Low", "Medium", "High"]
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
@@ -59,14 +61,19 @@ class RequirementsIn(Api):
 
 class WorkloadIn(Api):
     name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
     image: str = Field(min_length=1, max_length=300, pattern=r"^[A-Za-z0-9][A-Za-z0-9._\-/:@]*$")
     workload_type: WType = "ML training"
+    priority: Priority = "Normal"
     duration_h: float = Field(gt=0, le=720)
     deadline: datetime
+    preferred_region: str | None = Field(default=None, min_length=1, max_length=20)
     mode: Mode = "Balanced"
     min_vcpu: int = Field(1, ge=1, le=192)
     min_memory_gb: float = Field(1, gt=0, le=2048)
     min_gpus: int = Field(0, ge=0, le=8)
+    max_execution_cost: float | None = Field(default=None, ge=0)
+    interruption_tolerance: InterruptionTolerance = "Medium"
     checkpointing: bool = True
     allowed_regions: list[str] | None = None
 
@@ -82,6 +89,21 @@ class WorkloadIn(Api):
 
 class ReplanIn(Api):
     mode: Mode
+
+
+class ApproveIn(Api):
+    candidate_index: int = Field(default=0, ge=0)
+
+
+class RejectIn(Api):
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def non_blank_reason(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A rejection reason is required.")
+        return value.strip()
 
 
 class CandidateOut(Api):
@@ -155,14 +177,24 @@ class WorkloadSummary(Api):
 
 
 class WorkloadDetail(WorkloadSummary):
+    description: str
     image: str
     workload_type: str
+    priority: str
     duration_h: float
+    preferred_region: str | None
     min_vcpu: int
     min_memory_gb: float
     min_gpus: int
+    max_execution_cost: float | None
+    interruption_tolerance: str
     checkpointing: bool
     allowed_regions: list[str] | None
+    approved_at: UtcDT | None
+    approved_by: int | None
+    rejected_at: UtcDT | None
+    rejected_by: int | None
+    rejection_reason: str | None
     plan: PlanOut | None
     run: RunOut | None
 
@@ -179,6 +211,11 @@ class ReportRow(MonthRow):
     variance_pct: float | None
 
 
+class ModeBreakdown(Api):
+    mode: str
+    count: int
+
+
 class ReportOut(Api):
     rows: list[ReportRow]
     total_on_demand: float
@@ -186,6 +223,7 @@ class ReportOut(Api):
     total_actual: float
     saved: float
     saved_pct: float | None
+    mode_breakdown: list[ModeBreakdown] = Field(default_factory=list)
 
 
 class CarbonNow(Api):
@@ -196,9 +234,9 @@ class CarbonNow(Api):
 
 
 class DashboardOut(Api):
-    cost_saved: float
+    cost_saved: float | None
     cost_saved_pct: float | None
-    carbon_avoided_kg: float
+    carbon_avoided_kg: float | None
     carbon_avoided_pct: float | None
     deadlines_met: int
     deadlines_total: int
@@ -208,6 +246,7 @@ class DashboardOut(Api):
     months: list[MonthRow]
     carbon_now: list[CarbonNow]
     recent: list[WorkloadSummary]
+    mode_breakdown: list[ModeBreakdown] = Field(default_factory=list)
 
 
 class Freshness(Api):

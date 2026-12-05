@@ -34,6 +34,8 @@ def plan_workload(
             "min_gpus": spec.min_gpus,
             "allowed_regions": spec.allowed_regions,
             "checkpointing": spec.checkpointing,
+            "preferred_region": spec.preferred_region,
+            "max_execution_cost": spec.max_execution_cost,
         }
         b = result.best
         session.add(SchedulerPlan(

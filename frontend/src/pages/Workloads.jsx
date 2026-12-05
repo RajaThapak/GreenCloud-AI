@@ -7,6 +7,9 @@ import './Workloads.css';
 
 const STATUS_COLORS = {
   Running:   { dot: 'running',  text: 'Running',                  badge: 'badge-green' },
+  PENDING_APPROVAL: { dot: 'awaiting', text: 'Pending approval', badge: 'badge-amber' },
+  APPROVED: { dot: 'done', text: 'Approved', badge: 'badge-blue' },
+  REJECTED: { dot: 'error', text: 'Rejected', badge: 'badge-amber' },
   'Awaiting approval': { dot: 'awaiting', text: 'Awaiting approval', badge: 'badge-amber' },
   Completed: { dot: 'done',     text: 'Completed',                 badge: 'badge-teal' },
   Recovered: { dot: 'error',    text: 'Recovered from interrupt',   badge: 'badge-amber' },
@@ -39,7 +42,7 @@ export default function Workloads() {
                         (wl.region || '').toLowerCase().includes(search.toLowerCase());
     const normalizedStatus = wl.status.toLowerCase();
     const matchStatus = statusFilter === 'all' ||
-      (statusFilter === 'awaiting' && normalizedStatus === 'awaiting approval') ||
+      (statusFilter === 'awaiting' && ['awaiting approval', 'pending_approval'].includes(normalizedStatus)) ||
       normalizedStatus === statusFilter;
     const matchMode   = modeFilter   === 'all' || wl.mode   === modeFilter;
     return matchSearch && matchStatus && matchMode;
@@ -86,6 +89,8 @@ export default function Workloads() {
           <option value="awaiting">Awaiting</option>
           <option value="completed">Completed</option>
           <option value="recovered">Recovered</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
         </select>
 
         <select
@@ -119,7 +124,7 @@ export default function Workloads() {
               <article
                 key={wl.id}
                 className="wl-card glass fade-in"
-                onClick={() => navigate(`/workloads/${wl.id}`)}
+                onClick={() => navigate('/dashboard', { state: { submittedWorkloadId: wl.id } })}
                 role="button"
                 aria-label={`View workload ${wl.name}`}
               >

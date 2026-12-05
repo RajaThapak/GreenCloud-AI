@@ -119,3 +119,18 @@ def test_protected_endpoint_rejects_missing_invalid_and_expired_tokens(monkeypat
         headers={"Authorization": f"Bearer {token}"},
     )
     assert expired.status_code == 401
+
+
+def test_localhost_and_loopback_frontend_origins_pass_cors_preflight():
+    client = TestClient(app)
+    for origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+        response = client.options(
+            "/workloads",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type,idempotency-key",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin

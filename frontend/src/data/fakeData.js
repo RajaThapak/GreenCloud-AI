@@ -13,6 +13,7 @@ export const INSTANCE_TYPES = [
 ];
 
 export const GPU_OPTIONS = [
+  "None",
   "1x A10G", "2x A10G", "1x A100", "2x A100", "4x A100",
 ];
 

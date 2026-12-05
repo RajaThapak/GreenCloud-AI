@@ -1,4 +1,6 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? '/__api' : 'http://localhost:8000')
+).replace(/\/$/, '');
 const TOKEN_KEY = 'greencloud_access_token';
 const USER_KEY = 'greencloud_user';
 
@@ -33,7 +35,16 @@ export async function request(path, options = {}) {
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch (networkError) {
+    const error = new Error(
+      `Could not connect to the API at ${API_BASE_URL || window.location.origin}. Check that the backend is running.`,
+    );
+    error.cause = networkError;
+    throw error;
+  }
   const text = await response.text();
   let body = {};
   try { body = text ? JSON.parse(text) : {}; } catch { body = { detail: text }; }
@@ -66,12 +77,28 @@ export const api = {
   dashboard: () => request('/dashboard'),
   workloads: (status) => request(`/workloads${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   workload: (id) => request(`/workloads/${id}`),
+  workloadComparison: (id) => request(`/workloads/${id}/comparison`),
   suggest: (payload) => request('/requirements/suggest', { method: 'POST', body: JSON.stringify(payload) }),
-  createWorkload: (payload) => request('/workloads', { method: 'POST', body: JSON.stringify(payload) }),
+  createWorkload: (payload, idempotencyKey) => request('/workloads', {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    body: JSON.stringify(payload),
+  }),
   replan: (id, mode) => request(`/workloads/${id}/replan`, { method: 'POST', body: JSON.stringify({ mode }) }),
-  approve: (id) => request(`/workloads/${id}/approve`, { method: 'POST' }),
+  approve: (id, candidateIndex = 0) => request(`/workloads/${id}/approve`, {
+    method: 'PATCH',
+    body: JSON.stringify({ candidate_index: candidateIndex }),
+  }),
+  reject: (id, reason) => request(`/workloads/${id}/reject`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason }),
+  }),
   cancel: (id) => request(`/workloads/${id}/cancel`, { method: 'POST' }),
   reports: (months = 6) => request(`/reports?months=${months}`),
+  carbonTrend: () => request('/reports/carbon-trend'),
+  spotPriceInstanceTypes: () => request('/reports/spot-prices/instance-types'),
+  spotPriceHistory: (instanceType = 'g5.xlarge') =>
+    request(`/reports/spot-prices?instance_type=${encodeURIComponent(instanceType)}`),
   carbon: () => request('/market/carbon'),
   settings: () => request('/settings'),
   updateSettings: (payload) => request('/settings', { method: 'PUT', body: JSON.stringify(payload) }),

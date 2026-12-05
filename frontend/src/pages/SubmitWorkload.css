@@ -1,7 +1,9 @@
 /* src/pages/SubmitWorkload.css */
 
 .submit-page {
-  max-width: 820px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   padding: 24px 24px 64px;
 }
 
@@ -119,6 +121,10 @@
   border: 1.5px solid var(--border);
   cursor: pointer;
   background: var(--surface-muted);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  width: 100%;
   transition: all var(--t-base);
 }
 .opt-card:hover {
@@ -208,6 +214,13 @@
   flex-shrink: 0;
   accent-color: var(--success);
   cursor: pointer;
+}
+
+.checkpointing-option {
+  margin-top: 16px;
+  width: fit-content;
+  font-family: inherit;
+  font-size: 12px;
 }
 
 .submit-error {

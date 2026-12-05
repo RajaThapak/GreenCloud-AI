@@ -1,246 +1,230 @@
-// src/pages/SubmitWorkload.jsx
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Check } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { REGIONS, GPU_OPTIONS } from '../data/fakeData';
 import { api } from '../api';
-import ReviewPlan from './ReviewPlan';
 import './SubmitWorkload.css';
 
-const STEPS = ['Submit workload', 'Review plan', 'Monitor'];
-
+const WORKLOAD_TYPES = ['ML training', 'Batch / ETL', 'Rendering', 'Simulation'];
 const OPT_MODES = [
-  { id: 'cost',    title: 'Cost priority',   desc: 'Cheapest plan that meets the deadline' },
-  { id: 'balanced',title: 'Balanced',        desc: 'Weighs cost and carbon equally' },
-  { id: 'carbon',  title: 'Carbon priority', desc: 'Lowest emissions that meets the deadline' },
+  { id: 'Cost', title: 'Cost priority', desc: 'Optimize execution cost' },
+  { id: 'Balanced', title: 'Balanced', desc: 'Balance cost and carbon' },
+  { id: 'Carbon', title: 'Carbon priority', desc: 'Optimize carbon emissions' },
 ];
 
-function toReviewPlan(response) {
-  const plan = response.plan || response;
-  const best = plan.best;
-  return {
-    region: best.region,
-    instance: `${best.instance} ${best.purchase}`,
-    startTime: best.start,
-    interruptionRisk: best.risk_label,
-    estCost: best.cost,
-    onDemandCost: response.on_demand_cost ?? best.cost,
-    estCarbon: best.carbon_kg,
-    runNowCarbon: response.run_now_carbon_kg ?? best.carbon_kg,
-    finishBy: best.finish,
-    deadline: response.deadline ?? plan.inputs?.spec?.deadline ?? '',
-    sparehours: response.deadline ?? plan.inputs?.spec?.deadline
-      ? Math.max(0, Math.round(
-          (new Date(response.deadline ?? plan.inputs.spec.deadline).getTime() - new Date(best.finish).getTime()) / 3600000
-        ))
-      : 0,
-    reasons: plan.reasons,
-    alternatives: plan.alternatives.map((alternative) => ({
-      label: `${alternative.region} · ${alternative.start}`,
-      cost: alternative.cost,
-      carbon: alternative.carbon_kg,
-    })),
-  };
-}
-
-function Stepper({ current }) {
-  return (
-    <div className="stepper" role="list" aria-label="Progress steps">
-      {STEPS.map((label, i) => (
-        <div key={i} style={{ display:'flex', alignItems:'center', flex: i < STEPS.length - 1 ? 1 : 'initial' }}>
-          <div
-            className={`step-item ${i === current ? 'active' : i < current ? 'done' : ''}`}
-            role="listitem"
-            aria-current={i === current ? 'step' : undefined}
-          >
-            <div className="step-num">
-              {i < current ? <Check size={12} strokeWidth={3} /> : i + 1}
-            </div>
-            <span className="step-label">{label}</span>
-          </div>
-          {i < STEPS.length - 1 && <div className="step-connector" aria-hidden="true" />}
-        </div>
-      ))}
-    </div>
-  );
+function defaultDeadline() {
+  const deadline = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  deadline.setMinutes(deadline.getMinutes() - deadline.getTimezoneOffset());
+  return deadline.toISOString().slice(0, 16);
 }
 
 export default function SubmitWorkload() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(0);
-  const [selectedRegions, setSelectedRegions] = useState([...REGIONS]);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const idempotencyKey = useRef(crypto.randomUUID());
+  const submitting = useRef(false);
+  const [selectedRegions, setSelectedRegions] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [plan, setPlan] = useState(null);
-  const [workload, setWorkload] = useState(null);
-
   const [form, setForm] = useState({
-    name: 'BERT fine-tune',
-    image: 'ghcr.io/team/bert-train:1.4',
-    vcpu: '8',
-    memory: '32',
-    gpu: '1x A10G',
-    duration: '6',
-    deadline: '2026-12-01T18:00',
+    name: '',
+    description: '',
+    image: '',
+    workloadType: 'ML training',
+    vcpu: '',
+    memory: '',
+    gpu: 'None',
+    duration: '',
+    deadline: defaultDeadline(),
     priority: 'Normal',
-    optMode: 'cost',
+    maxCost: '',
+    interruptionTolerance: 'Medium',
+    preferredRegion: '',
+    mode: 'Balanced',
+    checkpointing: true,
   });
 
-  const set = (field) => (e) =>
-    setForm(prev => ({ ...prev, [field]: e.target.value }));
+  const set = (field) => (event) => {
+    const value = event.target.type === 'checkbox'
+      ? event.target.checked
+      : event.target.value;
+    setForm((previous) => ({ ...previous, [field]: value }));
+  };
 
-  const toggleRegion = (region) => (e) => {
+  const toggleRegion = (region) => (event) => {
     setSelectedRegions((previous) => (
-      e.target.checked
+      event.target.checked
         ? [...previous, region]
         : previous.filter((selected) => selected !== region)
     ));
-    setError('');
+    if (!event.target.checked && form.preferredRegion === region) {
+      setForm((previous) => ({ ...previous, preferredRegion: '' }));
+    }
   };
 
-  const handleGenerate = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitting.current) return;
     if (selectedRegions.length === 0) {
-      setError('Select at least one AWS region before generating a plan.');
+      setError('Select at least one eligible AWS region.');
       return;
     }
 
-    setIsGenerating(true);
+    submitting.current = true;
+    setIsSubmitting(true);
     setError('');
     try {
-      const body = await api.createWorkload({
-        name: form.name,
-        image: form.image,
-        workload_type: 'ML training',
+      const workload = await api.createWorkload({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        image: form.image.trim(),
+        workload_type: form.workloadType,
+        priority: form.priority,
         duration_h: Number(form.duration),
         deadline: new Date(form.deadline).toISOString(),
-        mode: form.optMode.charAt(0).toUpperCase() + form.optMode.slice(1),
+        mode: form.mode,
         min_vcpu: Number(form.vcpu),
         min_memory_gb: Number(form.memory),
-        min_gpus: Number.parseInt(form.gpu, 10) || 0,
+        min_gpus: form.gpu === 'None' ? 0 : Number.parseInt(form.gpu, 10),
+        max_execution_cost: form.maxCost === '' ? null : Number(form.maxCost),
+        interruption_tolerance: form.interruptionTolerance,
+        preferred_region: form.preferredRegion || null,
+        checkpointing: form.checkpointing,
         allowed_regions: selectedRegions,
+      }, idempotencyKey.current);
+      navigate('/dashboard', {
+        state: {
+          submittedWorkloadId: workload.id,
+          notification: `${workload.name} was submitted for approval.`,
+        },
       });
-      setWorkload(body);
-      setPlan(toReviewPlan(body));
-      setStep(1);
     } catch (requestError) {
-      setError(requestError.message || 'Unable to generate a scheduling plan.');
-    } finally {
-      setIsGenerating(false);
+      setError(requestError.message || 'Unable to submit the workload.');
+      submitting.current = false;
+      setIsSubmitting(false);
     }
   };
 
-  if (step === 1) {
-    return (
-      <div className="submit-page">
-        <Stepper current={1} />
-        <ReviewPlan
-          plan={plan}
-          onBack={() => setStep(0)}
-          onApprove={async () => {
-            await api.approve(workload.id);
-            navigate('/workloads');
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (step === 2) {
-    navigate('/workloads');
-    return null;
-  }
-
   return (
     <main className="submit-page" id="submit-workload-page">
-      <Stepper current={0} />
-
-      <form className="form-card glass fade-in" onSubmit={handleGenerate} noValidate>
+      <form className="form-card glass fade-in" onSubmit={handleSubmit}>
         <h1>Submit workload</h1>
+        <p className="form-card-sub">
+          Workloads are saved for review. Submission and approval do not launch cloud instances.
+        </p>
 
-        {/* Row 1 */}
         <div className="form-grid">
           <div className="form-group">
             <label htmlFor="wl-name" className="form-label">Workload name</label>
-            <input id="wl-name" className="input" value={form.name} onChange={set('name')} required />
+            <input id="wl-name" className="input" value={form.name} onChange={set('name')} maxLength="200" required />
           </div>
           <div className="form-group">
+            <label htmlFor="wl-type" className="form-label">Workload type</label>
+            <select id="wl-type" className="select" value={form.workloadType} onChange={set('workloadType')}>
+              {WORKLOAD_TYPES.map((type) => <option key={type}>{type}</option>)}
+            </select>
+          </div>
+          <div className="form-group full-col">
+            <label htmlFor="wl-description" className="form-label">Description</label>
+            <textarea
+              id="wl-description"
+              className="input"
+              value={form.description}
+              onChange={set('description')}
+              maxLength="2000"
+              rows="3"
+            />
+          </div>
+          <div className="form-group full-col">
             <label htmlFor="wl-image" className="form-label">Docker image</label>
-            <input id="wl-image" className="input" value={form.image} onChange={set('image')} required />
+            <input
+              id="wl-image"
+              className="input"
+              value={form.image}
+              onChange={set('image')}
+              placeholder="registry.example.com/team/image:tag"
+              maxLength="300"
+              required
+            />
           </div>
         </div>
 
-        {/* Row 2 */}
         <div className="form-grid">
           <div className="form-group">
-            <label htmlFor="wl-vcpu" className="form-label">vCPU</label>
-            <input id="wl-vcpu" className="input" type="number" min="1" value={form.vcpu} onChange={set('vcpu')} />
+            <label htmlFor="wl-vcpu" className="form-label">CPU (vCPU)</label>
+            <input id="wl-vcpu" className="input" type="number" min="1" max="192" step="1" value={form.vcpu} onChange={set('vcpu')} required />
           </div>
           <div className="form-group">
-            <label htmlFor="wl-memory" className="form-label">Memory (GB)</label>
-            <input id="wl-memory" className="input" type="number" min="1" value={form.memory} onChange={set('memory')} />
+            <label htmlFor="wl-memory" className="form-label">RAM (GB)</label>
+            <input id="wl-memory" className="input" type="number" min="0.1" max="2048" step="0.1" value={form.memory} onChange={set('memory')} required />
           </div>
           <div className="form-group">
-            <label htmlFor="wl-gpu" className="form-label">GPU</label>
+            <label htmlFor="wl-gpu" className="form-label">GPU requirement</label>
             <select id="wl-gpu" className="select" value={form.gpu} onChange={set('gpu')}>
-              {GPU_OPTIONS.map(g => <option key={g}>{g}</option>)}
+              {GPU_OPTIONS.map((gpu) => <option key={gpu}>{gpu}</option>)}
             </select>
           </div>
           <div className="form-group">
-            <label htmlFor="wl-duration" className="form-label">Duration (hours)</label>
-            <input id="wl-duration" className="input" type="number" min="1" value={form.duration} onChange={set('duration')} />
+            <label htmlFor="wl-duration" className="form-label">Expected duration (hours)</label>
+            <input id="wl-duration" className="input" type="number" min="0.1" max="720" step="0.1" value={form.duration} onChange={set('duration')} required />
           </div>
         </div>
 
-        {/* Row 3 */}
         <div className="form-grid">
           <div className="form-group">
             <label htmlFor="wl-deadline" className="form-label">Hard deadline</label>
-            <input
-              id="wl-deadline" className="input" type="datetime-local"
-              value={form.deadline} onChange={set('deadline')}
-            />
+            <input id="wl-deadline" className="input" type="datetime-local" value={form.deadline} onChange={set('deadline')} required />
           </div>
           <div className="form-group">
-            <label htmlFor="wl-priority" className="form-label">Priority</label>
+            <label htmlFor="wl-priority" className="form-label">Workload priority</label>
             <select id="wl-priority" className="select" value={form.priority} onChange={set('priority')}>
-              {['Low', 'Normal', 'High', 'Critical'].map(p => <option key={p}>{p}</option>)}
+              {['Low', 'Normal', 'High', 'Critical'].map((priority) => <option key={priority}>{priority}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="wl-max-cost" className="form-label">Maximum acceptable cost (USD, optional)</label>
+            <input id="wl-max-cost" className="input" type="number" min="0" step="0.01" value={form.maxCost} onChange={set('maxCost')} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="wl-tolerance" className="form-label">Interruption tolerance</label>
+            <select id="wl-tolerance" className="select" value={form.interruptionTolerance} onChange={set('interruptionTolerance')}>
+              {['Low', 'Medium', 'High'].map((tolerance) => <option key={tolerance}>{tolerance}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="wl-preferred-region" className="form-label">Preferred execution region (optional)</label>
+            <select id="wl-preferred-region" className="select" value={form.preferredRegion} onChange={set('preferredRegion')}>
+              <option value="">No preference</option>
+              {REGIONS.map((region) => (
+                <option key={region} disabled={!selectedRegions.includes(region)}>{region}</option>
+              ))}
             </select>
           </div>
         </div>
 
-        {/* Optimization mode */}
         <div style={{ marginBottom: 8 }}>
           <label className="form-label">Optimization mode</label>
           <div className="opt-modes">
             {OPT_MODES.map(({ id, title, desc }) => (
-              <div
+              <button
                 key={id}
-                id={`opt-${id}`}
-                className={`opt-card ${form.optMode === id ? 'selected' : ''}`}
-                onClick={() => setForm(prev => ({ ...prev, optMode: id }))}
-                role="radio"
-                aria-checked={form.optMode === id}
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && setForm(prev => ({ ...prev, optMode: id }))}
+                type="button"
+                className={`opt-card ${form.mode === id ? 'selected' : ''}`}
+                onClick={() => setForm((previous) => ({ ...previous, mode: id }))}
+                aria-pressed={form.mode === id}
               >
                 <h3>{title}</h3>
                 <p>{desc}</p>
-              </div>
+              </button>
             ))}
           </div>
         </div>
 
         <div className="region-selection">
           <div className="region-selection-header">
-            <label className="form-label">AWS regions</label>
-            <span className="region-selection-count">
-              {selectedRegions.length} of {REGIONS.length} selected
-            </span>
+            <label className="form-label">Eligible AWS regions</label>
+            <span className="region-selection-count">{selectedRegions.length} selected</span>
           </div>
-          <p className="region-selection-help">
-            Choose where GreenCloud AI may schedule this workload.
-          </p>
+          <p className="region-selection-help">Choose the regions the scheduler may consider.</p>
           <div className="region-checkboxes">
             {REGIONS.map((region) => (
               <label key={region} className="region-checkbox">
@@ -255,15 +239,20 @@ export default function SubmitWorkload() {
           </div>
         </div>
 
+        <label className="region-checkbox checkpointing-option">
+          <input type="checkbox" checked={form.checkpointing} onChange={set('checkpointing')} />
+          <span>Enable checkpointing for interruption recovery</span>
+        </label>
+
         {error && <p className="submit-error" role="alert">{error}</p>}
 
         <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => navigate('/')}>
+          <button type="button" className="btn btn-ghost" onClick={() => navigate('/dashboard')}>
             Cancel
           </button>
-          <button type="submit" id="generate-plan-btn" className="btn btn-primary" disabled={isGenerating}>
-            {isGenerating ? 'Generating plan…' : 'Generate plan'}
-            {!isGenerating && <ChevronRight size={15} strokeWidth={2.5} />}
+          <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Submitting…' : 'Submit workload'}
+            {!isSubmitting && <ChevronRight size={15} strokeWidth={2.5} />}
           </button>
         </div>
       </form>

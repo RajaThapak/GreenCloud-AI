@@ -18,9 +18,9 @@ def score_all(cands: list, mode: str) -> None:
         c.score = wc * a + wg * b
 
 
-def rank(cands: list) -> list:
+def rank(cands: list, preferred_region: str | None = None) -> list:
     """Lowest score first. Ties: lower interruption risk, earlier start, then stable names."""
-    return sorted(cands, key=lambda c: (round(c.score, 9), c.risk_chance, c.start,
+    return sorted(cands, key=lambda c: (round(c.score, 9), c.region != preferred_region, c.risk_chance, c.start,
                                         round(c.risk_adj_cost, 9), c.region, c.instance))
 
 

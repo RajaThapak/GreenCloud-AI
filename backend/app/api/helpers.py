@@ -55,13 +55,23 @@ def detail(db, workload: Workload) -> WorkloadDetail:
         ]
     base.update(
         image=workload.image,
+        description=workload.description,
         workload_type=workload.workload_type,
+        priority=workload.priority,
         duration_h=workload.duration_h,
+        preferred_region=workload.preferred_region,
         min_vcpu=workload.min_vcpu,
         min_memory_gb=workload.min_memory_gb,
         min_gpus=workload.min_gpus,
+        max_execution_cost=workload.max_execution_cost,
+        interruption_tolerance=workload.interruption_tolerance,
         checkpointing=workload.checkpointing,
         allowed_regions=workload.allowed_regions,
+        approved_at=workload.approved_at,
+        approved_by=workload.approved_by,
+        rejected_at=workload.rejected_at,
+        rejected_by=workload.rejected_by,
+        rejection_reason=workload.rejection_reason,
         plan=workload.plan,
         run=run_dict,
     )

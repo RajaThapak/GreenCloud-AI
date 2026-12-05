@@ -1,6 +1,8 @@
 /* src/pages/ReviewPlan.css */
 
 .review-card {
+  width: 100%;
+  min-width: 0;
   padding: 28px 32px;
 }
 
@@ -10,6 +12,10 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
+}
+
+.review-header > div {
+  min-width: 0;
 }
 
 .review-title {
@@ -38,7 +44,7 @@
 /* ─── Metrics grid ─── */
 .plan-metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -47,6 +53,7 @@
 }
 
 .plan-metric {
+  min-width: 0;
   padding: 16px 20px;
   border-right: 1px solid var(--border);
 }
@@ -67,6 +74,7 @@
   font-weight: 800;
   color: var(--text-primary);
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .plan-metric .metric-value.mono {
@@ -76,12 +84,13 @@
 /* ─── Cost / Carbon comparison ─── */
 .comparison-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 22px;
 }
 
 .cmp-card {
+  min-width: 0;
   padding: 18px 20px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -102,11 +111,13 @@
   font-weight: 800;
   letter-spacing: -0.03em;
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .cmp-card .cmp-sub {
   font-size: 11px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 /* ─── Why section ─── */
@@ -159,11 +170,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
   padding: 12px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   margin-bottom: 8px;
   background: rgba(0,0,0,0.02);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: all 0.15s;
 }
@@ -173,11 +190,24 @@
   background: rgba(0,0,0,0.04);
 }
 
+.alt-row.selected {
+  border-color: var(--green);
+  background: rgba(0,166,81,0.08);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+
+.alt-row:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 .alt-label {
+  min-width: 0;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
   font-family: 'JetBrains Mono', monospace;
+  overflow-wrap: anywhere;
 }
 
 .alt-cost {
@@ -192,13 +222,56 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
 
 @media (max-width: 800px) {
-  .plan-metrics     { grid-template-columns: repeat(2, 1fr); }
-  .comparison-row   { grid-template-columns: 1fr; }
+  .plan-metrics     { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comparison-row   { grid-template-columns: minmax(0, 1fr); }
   .review-card      { padding: 20px 16px; }
+}
+
+@media (max-width: 480px) {
+  .review-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .meets-deadline {
+    align-self: flex-start;
+    white-space: normal;
+  }
+
+  .plan-metric {
+    padding: 12px 14px;
+  }
+
+  .review-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .review-actions .btn {
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .plan-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-metric {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .plan-metric:last-child {
+    border-bottom: none;
+  }
 }
