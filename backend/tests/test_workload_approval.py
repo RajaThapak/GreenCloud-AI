@@ -4,12 +4,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api import deps
 from app.api.routers import workloads as workload_routes
 from app.api.security import current_user
+from app.collectors import runner as market_runner
 from app.db import Base
 from app.main import app
 from app.models.core import Organization, User, Workload
@@ -109,6 +110,31 @@ def test_approve_uses_selected_alternative_without_starting_execution(approval_s
     assert result["approved_by"] == user.id
     assert result["approved_at"] is not None
     assert workload.run_id is None
+
+
+def test_market_refresh_replans_pending_workload_missing_price_baseline(
+    approval_setup, monkeypatch
+):
+    _, db, workload, _, _, _ = approval_setup
+    workload.plan = None
+    db.commit()
+    monkeypatch.setattr(
+        market_runner,
+        "SessionLocal",
+        sessionmaker(bind=db.get_bind()),
+    )
+    expected_plan = {"on_demand_cost": 20, "best": {"cost": 10}}
+    monkeypatch.setattr(
+        market_runner,
+        "plan_workload",
+        lambda *_args, **_kwargs: SimpleNamespace(to_dict=lambda: expected_plan),
+    )
+
+    updated = market_runner.replan_pending_workloads()
+    db.refresh(workload)
+
+    assert updated == 1
+    assert workload.plan == expected_plan
     assert db.scalar(select(Workload.id).where(Workload.run_id.is_not(None))) is None
 
 

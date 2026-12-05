@@ -2,7 +2,15 @@ import asyncio
 import logging
 from collections.abc import Callable
 
+from sqlalchemy import select
+
 from ..config import settings
+from ..db import SessionLocal
+from ..execution.manager import utcnow
+from ..models.core import Workload
+from ..scheduler.models import SchedulerError, WorkloadSpec
+from ..scheduler.service import plan_workload
+
 from .carbon import collect_carbon
 from .config import REGIONS
 from .pricing import collect_pricing
@@ -72,7 +80,59 @@ async def _run_periodically(name: str, collector: Collector, interval_seconds: i
                 name,
                 ", ".join(failed_regions),
             )
+        if name in {"pricing", "carbon"}:
+            try:
+                replanned = await asyncio.to_thread(replan_pending_workloads)
+            except Exception:
+                logger.exception(
+                    "Could not update pending workload plans after %s market-data refresh.",
+                    name,
+                )
+            else:
+                logger.info(
+                    "Market-data refresh updated %s pending workload plans.",
+                    replanned,
+                )
         await asyncio.sleep(interval_seconds)
+
+
+def replan_pending_workloads() -> int:
+    updated = 0
+    with SessionLocal.begin() as session:
+        workloads = session.scalars(
+            select(Workload).where(
+                Workload.run_id.is_(None),
+                Workload.status.in_(("PENDING_APPROVAL", "Awaiting approval")),
+            )
+        )
+        for workload in workloads:
+            if (workload.plan or {}).get("on_demand_cost") is not None:
+                continue
+            spec = WorkloadSpec(
+                name=workload.name,
+                duration_h=workload.duration_h,
+                deadline=workload.deadline,
+                mode=workload.mode,
+                min_vcpu=workload.min_vcpu,
+                min_memory_gb=workload.min_memory_gb,
+                min_gpus=workload.min_gpus,
+                allowed_regions=workload.allowed_regions,
+                checkpointing=workload.checkpointing,
+                preferred_region=workload.preferred_region,
+                max_execution_cost=workload.max_execution_cost,
+            )
+            try:
+                result = plan_workload(session, spec, now=utcnow(), save=False)
+            except SchedulerError as error:
+                logger.info(
+                    "Pending workload %s still has no complete market-data plan: %s",
+                    workload.id,
+                    error,
+                )
+                continue
+            workload.plan = result.to_dict()
+            updated += 1
+    return updated
 
 
 def start_market_collectors() -> list[asyncio.Task]:
