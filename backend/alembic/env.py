@@ -5,7 +5,8 @@ from sqlalchemy import pool
 
 from alembic import context
 
-from app.db import Base
+from app.config import settings
+from app.db import Base, normalize_database_url
 
 from app.models.market import (
     SpotPriceHistory,
@@ -20,6 +21,10 @@ from app.models.core import Organization, User as AppUser, OrgSettings, Workload
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+config.set_main_option(
+    "sqlalchemy.url",
+    normalize_database_url(settings.database_url).replace("%", "%%"),
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: greencloud-api
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DATABASE_URL
+        fromDatabase:
+          name: greencloud-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: greencloud-redis
+          property: connectionString
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://greencloudai.netlify.app,http://localhost:5173
+      - key: CLOUD_PROVIDER
+        value: fake
+      - key: AUTH_TOKEN_TTL_MINUTES
+        value: "60"
+
+  - type: keyvalue
+    name: greencloud-redis
+    plan: free
+    region: oregon
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+    persistenceMode: off
+
+databases:
+  - name: greencloud-db
+    databaseName: greencloud
+    user: greencloud
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    ipAllowList: []
