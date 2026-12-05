@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     aws_session_token: str = ""
     aws_profile: str = ""
     aws_gpu_ami_ssm_param: str = ""
+    market_data_collection_enabled: bool = False
     class Config:
         env_file = ".env"
 

@@ -1,4 +1,7 @@
 # app/main.py
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,12 +9,26 @@ from fastapi.responses import JSONResponse
 
 from .api.errors import ApiError
 from .api.routers import admin, auth, executions, insights, workloads
+from .collectors.runner import start_market_collectors
 from .config import settings
 from .execution.aws_provider import AwsConnectionError
 from .scheduler.models import NoEligibleInstance, NoFeasiblePlan, SchedulerError
 from .api.routes import api
 
-app = FastAPI(title="GreenCloud AI")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    collector_tasks = start_market_collectors()
+    try:
+        yield
+    finally:
+        for task in collector_tasks:
+            task.cancel()
+        if collector_tasks:
+            await asyncio.gather(*collector_tasks, return_exceptions=True)
+
+
+app = FastAPI(title="GreenCloud AI", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

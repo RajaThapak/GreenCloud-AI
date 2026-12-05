@@ -10,11 +10,19 @@ The free tier is for demos only:
   migrate it before then to retain user and workload records.
 - The free API service can spin down when idle, so its first request may take
   about a minute.
-- Celery uses an in-memory broker; this Blueprint does not run a background
-  worker or scheduled market-data collectors.
+- The API process runs the existing market-data collectors when
+  `MARKET_DATA_COLLECTION_ENABLED=true`; on the free tier they stop while the
+  service is asleep and run again after it wakes.
+- Add `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as Render secrets with
+  only `pricing:GetProducts` and `ec2:DescribeSpotPriceHistory` permissions.
+  Add `ELECTRICITYMAPS_TOKEN` as a Render secret for carbon data. Do not send
+  these secrets in chat or commit them to the repository.
+- Collection runs immediately after service startup, then every 5 minutes for
+  Spot history, every 30 minutes for carbon data, and daily for On-Demand
+  pricing. Initial estimates may take a short time to appear after startup.
 - `CLOUD_PROVIDER` remains `fake`. No EC2 instances are launched.
-- Spot, pricing, and carbon-history charts remain unavailable until real market
-  data has been collected. No sample market data is inserted by this deployment.
+- Estimates and history remain unavailable until the collectors have saved real
+  market data. No sample market data is inserted by this deployment.
 
 The API runs Alembic migrations during startup because Render does not support
 pre-deploy commands on free web services. Do not scale this demo service to
