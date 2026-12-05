@@ -1,8 +1,8 @@
 # Render demo deployment
 
-The root `render.yaml` defines a free-tier FastAPI service, PostgreSQL database,
-and private Key Value instance. Create the resources by connecting the GitHub
-repository to Render as a Blueprint and selecting `render.yaml`.
+The root `render.yaml` defines a free-tier FastAPI service and PostgreSQL
+database. Create the resources by connecting the GitHub repository to Render
+as a Blueprint and selecting `render.yaml`.
 
 The free tier is for demos only:
 
@@ -10,9 +10,8 @@ The free tier is for demos only:
   migrate it before then to retain user and workload records.
 - The free API service can spin down when idle, so its first request may take
   about a minute.
-- Free Key Value has no persistence. It is included for Celery configuration;
-  this Blueprint does not run a background worker or scheduled market-data
-  collectors.
+- Celery uses an in-memory broker; this Blueprint does not run a background
+  worker or scheduled market-data collectors.
 - `CLOUD_PROVIDER` remains `fake`. No EC2 instances are launched.
 - Spot, pricing, and carbon-history charts remain unavailable until real market
   data has been collected. No sample market data is inserted by this deployment.

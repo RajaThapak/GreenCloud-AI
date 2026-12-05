@@ -17,10 +17,7 @@ services:
           name: greencloud-db
           property: connectionString
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: greencloud-redis
-          property: connectionString
+        value: memory://
       - key: AUTH_SECRET
         generateValue: true
       - key: JWT_SECRET
@@ -31,14 +28,6 @@ services:
         value: fake
       - key: AUTH_TOKEN_TTL_MINUTES
         value: "60"
-
-  - type: keyvalue
-    name: greencloud-redis
-    plan: free
-    region: oregon
-    maxmemoryPolicy: noeviction
-    ipAllowList: []
-    persistenceMode: off
 
 databases:
   - name: greencloud-db
